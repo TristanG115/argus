@@ -1,0 +1,66 @@
+# =============================================================================
+# Argus — Multi-Modal Market Prediction System
+# requirements.txt — Pinned for full reproducibility
+# Python 3.11+ required
+# Last pinned: 2025-03 (Phase 0)
+# =============================================================================
+
+# --- Core utilities ---
+python-dotenv==1.0.1          # .env API key loading
+pyyaml==6.0.2                 # YAML config parsing (budget.yaml, live_config.yaml)
+watchdog==4.0.2               # Hot-reload filesystem watcher for live_config.yaml
+click==8.1.7                  # CLI for scripts
+
+# --- Data storage ---
+duckdb==1.1.3                 # Columnar analytics — log DB, feature store queries
+pyarrow==18.1.0               # Parquet read/write
+pandas==2.2.3                 # DataFrame operations throughout pipeline
+
+# --- HTTP / scraping ---
+httpx==0.27.2                 # Async HTTP for most API connectors
+requests==2.32.3              # Sync HTTP fallback
+feedparser==6.0.11            # RSS feed ingestion (Phase 1)
+playwright==1.48.0            # JS-rendered page scraping (Phase 1)
+beautifulsoup4==4.12.3        # HTML parsing for static pages (Phase 1)
+
+# --- Logging ---
+structlog==24.4.0             # Structured JSON logging — required system-wide
+
+# --- Financial data sources ---
+yfinance==0.2.50              # Fallback historical price data (training only)
+fredapi==0.5.2                # FRED macroeconomic data connector
+alpaca-py==0.33.0             # Alpaca paper trading API
+pytrends==4.9.2               # Google Trends (Phase 1)
+
+# --- NLP / ML ---
+transformers==4.46.3          # HuggingFace — FinBERT, LLM tokenizers
+sentence-transformers==3.3.1  # Semantic embeddings for news dedup/clustering
+torch==2.5.1                  # PyTorch — training and local inference
+# NOTE: Install torch with CUDA separately if on GPU:
+#   pip install torch==2.5.1+cu121 --index-url https://download.pytorch.org/whl/cu121
+onnxruntime==1.20.1           # ONNX inference serving (local machine)
+# onnxruntime-gpu==1.20.1     # Uncomment if local GPU inference desired
+scikit-learn==1.5.2           # Preprocessing, baseline models, meta-ensemble
+pytorch-forecasting==1.1.1    # TFT implementation (cluster training)
+lightning==2.4.0              # pytorch-forecasting dependency
+
+# --- Technical analysis ---
+# TA-Lib requires the underlying C library installed first:
+#   Ubuntu:  sudo apt-get install ta-lib
+#   macOS:   brew install ta-lib
+#   Then:    pip install TA-Lib==0.4.32
+# TA-Lib==0.4.32               # Uncomment after C library is installed
+
+# --- API / Dashboard backend ---
+fastapi==0.115.5              # ModelOps dashboard API (Phase 5)
+uvicorn[standard]==0.32.1     # ASGI server for FastAPI
+
+# --- Testing ---
+pytest==8.3.3
+pytest-asyncio==0.24.0
+pytest-cov==6.0.0
+
+# --- Utilities ---
+tqdm==4.67.1                  # Progress bars for long data pulls
+rich==13.9.4                  # Pretty terminal output for validation scripts
+tenacity==9.0.0               # Retry logic for flaky API calls

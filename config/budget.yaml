@@ -1,0 +1,284 @@
+# =============================================================================
+# Argus — API Budget Configuration
+# meter/budget.yaml
+#
+# Controls all UsageMeter enforcement thresholds.
+# Every external API source has a documented entry here.
+# UsageMeter reads this file at startup and on hot-reload.
+#
+# Fields per source:
+#   display_name:       Human-readable label for dashboard
+#   tier:               free | institutional | optional_paid
+#   limits:             per_minute / per_hour / per_day (null = no stated limit)
+#   block_threshold:    Float 0-1. Hard block at this fraction of the limit.
+#   degrade_threshold:  Float 0-1. Switch to fallback at this fraction.
+#   fallback:           Source name to use when degraded, or null.
+#   enabled:            Master on/off switch (hot-reloadable).
+#   notes:              Reminder text for the dashboard.
+# =============================================================================
+
+sources:
+
+  # ---------------------------------------------------------------------------
+  # PRICE & VOLUME
+  # ---------------------------------------------------------------------------
+
+  polygon_eod:
+    display_name: "Polygon.io (EOD Free Tier)"
+    tier: free
+    limits:
+      per_minute: 5
+      per_hour: null
+      per_day: null        # No stated daily cap on free tier
+    block_threshold: 0.90  # Block at 4.5/min effective
+    degrade_threshold: 0.80
+    fallback: yfinance
+    enabled: true
+    notes: "Free tier: 5 req/min, EOD data only, no WebSocket, no options chain.
+            Sentinel live mode requires Starter ($29/mo) — see sentinel section."
+
+  yfinance:
+    display_name: "yfinance (Yahoo Finance Unofficial)"
+    tier: free
+    limits:
+      per_minute: 10       # Conservative — no published limit; throttle aggressively
+      per_hour: 100
+      per_day: 500
+    block_threshold: 0.90
+    degrade_threshold: 0.80
+    fallback: null         # No fallback — yfinance IS the fallback
+    enabled: true
+    notes: "Training data fallback only. NEVER use for live inference.
+            Unreliable; unofficial scraper. Aggressive self-throttling required."
+
+  # ---------------------------------------------------------------------------
+  # NEWS & SOCIAL
+  # ---------------------------------------------------------------------------
+
+  rss_feeds:
+    display_name: "RSS Feeds (Reuters, AP, CNBC, MarketWatch, etc.)"
+    tier: free
+    limits:
+      per_minute: 20       # Conservative polling across all feeds combined
+      per_hour: null
+      per_day: null
+    block_threshold: 0.90
+    degrade_threshold: 0.80
+    fallback: gdelt
+    enabled: true
+    notes: "Near-zero cost. Primary news pipeline. feedparser-based.
+            Rate limit here is self-imposed to be a respectful client."
+
+  gdelt:
+    display_name: "GDELT (Global Database of Events)"
+    tier: free
+    limits:
+      per_minute: 2        # HTTP file downloads every 15 min — very low rate needed
+      per_hour: 10
+      per_day: 100
+    block_threshold: 0.90
+    degrade_threshold: 0.80
+    fallback: null
+    enabled: true
+    notes: "15-minute update files via HTTP. No API key required.
+            Noisy — requires heavy filtering for financial relevance."
+
+  stocktwits:
+    display_name: "StockTwits"
+    tier: free
+    limits:
+      per_minute: null
+      per_hour: 60
+      per_day: null
+    block_threshold: 0.90
+    degrade_threshold: 0.80
+    fallback: null
+    enabled: true
+    notes: "60 req/hour unauthenticated. Bull/bear ratio and message volume per ticker."
+
+  reddit:
+    display_name: "Reddit API"
+    tier: free
+    limits:
+      per_minute: 100
+      per_hour: null
+      per_day: null
+    block_threshold: 0.90
+    degrade_threshold: 0.80
+    fallback: null
+    enabled: true
+    notes: "100 req/min with free app key. Live signals only — no historical
+            (Pushshift unavailable post-2023). Supplementary to primary alpha."
+
+  google_trends:
+    display_name: "Google Trends (pytrends)"
+    tier: free
+    limits:
+      per_minute: null
+      per_hour: null
+      per_day: 100         # Conservative — unofficial scraper, ~100/day before throttle
+    block_threshold: 0.85
+    degrade_threshold: 0.70
+    fallback: null
+    enabled: true
+    notes: "Unofficial scraper via pytrends. Throttle aggressively.
+            Used as retail attention proxy and job-signal proxy."
+
+  # ---------------------------------------------------------------------------
+  # MACROECONOMIC
+  # ---------------------------------------------------------------------------
+
+  fred:
+    display_name: "FRED API (Federal Reserve Economic Data)"
+    tier: free
+    limits:
+      per_minute: 120      # No published limit — self-limit to be responsible
+      per_hour: null
+      per_day: null
+    block_threshold: 0.95  # Almost never block — effectively unlimited
+    degrade_threshold: 0.90
+    fallback: null
+    enabled: true
+    notes: "Completely free. 800,000+ series. Highest reliability source in system.
+            No meaningful rate limit — self-imposed throttle only."
+
+  # ---------------------------------------------------------------------------
+  # OPTIONS DATA
+  # ---------------------------------------------------------------------------
+
+  tradier:
+    display_name: "Tradier (Options Chain)"
+    tier: free
+    limits:
+      per_minute: null
+      per_hour: null
+      per_day: null        # Free brokerage account — no stated limit
+    block_threshold: 0.90
+    degrade_threshold: 0.80
+    fallback: null
+    enabled: false         # Disabled until brokerage account opened
+    notes: "Free options chain access upon opening free brokerage account.
+            Set enabled: true after account setup and key added to .env."
+
+  polygon_options:
+    display_name: "Polygon.io Options (Starter Tier)"
+    tier: optional_paid
+    limits:
+      per_minute: null     # Starter tier limits — confirm after upgrade
+      per_hour: null
+      per_day: null
+    block_threshold: 0.90
+    degrade_threshold: 0.80
+    fallback: tradier
+    enabled: false         # Disabled — requires $29/mo Starter upgrade
+    notes: "Optional $29/mo. Required only for real-time Sentinel and live options.
+            EOD options data available on free tier but not options chain."
+
+  # ---------------------------------------------------------------------------
+  # GOVERNMENT / ALTERNATIVE DATA
+  # ---------------------------------------------------------------------------
+
+  edgar:
+    display_name: "SEC EDGAR (Form 4, 8-K filings)"
+    tier: free
+    limits:
+      per_minute: null
+      per_hour: null
+      per_day: null
+      per_second: 10       # SEC policy maximum — enforced strictly
+    block_threshold: 0.90
+    degrade_threshold: 0.80
+    fallback: null
+    enabled: true
+    notes: "Free government resource. 10 req/sec MAXIMUM per SEC policy.
+            Violation risks IP block. UsageMeter enforces per-second limit."
+
+  capitol_trades:
+    display_name: "Capitol Trades API"
+    tier: free
+    limits:
+      per_minute: null
+      per_hour: null
+      per_day: 100
+    block_threshold: 0.90
+    degrade_threshold: 0.80
+    fallback: quiver_quant
+    enabled: true
+    notes: "100 req/day free tier. Congressional STOCK Act disclosures.
+            Confirming signal only — 30-45 day mandatory filing delay."
+
+  quiver_quant:
+    display_name: "Quiver Quantitative"
+    tier: free
+    limits:
+      per_minute: null
+      per_hour: null
+      per_day: null        # Free endpoints — confirm rate limit
+    block_threshold: 0.90
+    degrade_threshold: 0.80
+    fallback: null
+    enabled: true
+    notes: "Free endpoints for congressional trade data. Supplementary to Capitol Trades."
+
+  usaspending:
+    display_name: "USASpending.gov"
+    tier: free
+    limits:
+      per_minute: null
+      per_hour: null
+      per_day: null        # No stated rate limits
+    block_threshold: 0.95
+    degrade_threshold: 0.90
+    fallback: null
+    enabled: true
+    notes: "Federal contract award data. Completely free, no stated limits.
+            Materially underused signal for defense/aerospace/gov-tech contractors."
+
+  alpaca:
+    display_name: "Alpaca Markets API (Paper Trading)"
+    tier: free
+    limits:
+      per_minute: 200
+      per_hour: null
+      per_day: null
+    block_threshold: 0.90
+    degrade_threshold: 0.80
+    fallback: null
+    enabled: true
+    notes: "Free paper trading. 200 req/min. Realistic order simulation."
+
+  # ---------------------------------------------------------------------------
+  # LLM ENCODER — SPECIAL RULES (see thesis Section 4.4 and 9.4)
+  # ---------------------------------------------------------------------------
+
+  purdue_genapi:
+    display_name: "Purdue GenAPI (LLM Encoder)"
+    tier: institutional
+    limits:
+      per_minute: null     # MUST be confirmed during Phase 0 gate — fill in after test
+      per_hour: null       # MUST be confirmed during Phase 0 gate
+      per_day: 1000        # PLACEHOLDER — update after Phase 0 rate limit test
+    block_threshold: 0.80  # Per thesis: block at 80% to preserve Sentinel headroom
+    degrade_threshold: 0.50  # Per thesis: degrade to FinBERT below 50% daily budget
+    fallback: finbert
+    enabled: true
+    notes: "CRITICAL: block_threshold and degrade_threshold are set per thesis spec.
+            The 0.80 block preserves headroom for high-priority Sentinel events.
+            The 0.50 degrade routes lower-priority sources to FinBERT automatically.
+            Per_day limit is a PLACEHOLDER — must be confirmed in Phase 0 test call.
+            Update this file after Phase 0 gate: record confirmed rate limit here."
+
+  finbert:
+    display_name: "FinBERT (Local — ProsusAI/finbert)"
+    tier: free
+    limits:
+      per_minute: null     # Local model — no external rate limit
+      per_hour: null
+      per_day: null
+    block_threshold: 0.99  # Never block — local compute only
+    degrade_threshold: 0.99
+    fallback: null
+    enabled: true
+    notes: "Local inference. No API cost. Fallback for all LLM encoder degradation.
+            Used exclusively for ALL historical training features (no exceptions).
+            LLM encoder (purdue_genapi) is live-only — see Section 4.4 of thesis."

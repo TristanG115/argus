@@ -1,0 +1,181 @@
+# =============================================================================
+# Argus — Live System Configuration
+# config/live_config.yaml
+#
+# This file is monitored by watchdog and reloads within ~100ms on change.
+# Every change is versioned and snapshotted into the log database.
+# No process restart required for any setting in this file.
+#
+# Phase 0 defaults: most features disabled until data infrastructure exists.
+# =============================================================================
+
+system:
+  phase: 0                          # Current development phase (0-5)
+  env: development                  # development | simulation | live (live = Phase 6+)
+  live_start_date: null             # Set when Phase 3 MVP activates (YYYY-MM-DD)
+  ticker_universe: ["SPY"]          # Start with SPY only; expand in Phase 3+
+  log_level: DEBUG                  # DEBUG | INFO | WARNING | ERROR
+
+# ---------------------------------------------------------------------------
+# Module enable/disable switches (hot-reloadable)
+# ---------------------------------------------------------------------------
+modules:
+  usage_meter: true                 # NEVER disable — cost enforcement
+  data_ingestion: false             # Enable in Phase 1
+  feature_engineering: false        # Enable in Phase 2
+  llm_encoder: false                # Enable in Phase 2 (live inference only)
+  finbert_pipeline: false           # Enable in Phase 2 (historical features)
+  baseline_models: false            # Enable in Phase 3
+  tft_inference: false              # Enable in Phase 3 after cluster training
+  expert_models: false              # Enable in Phase 3 after expert training
+  meta_ensemble: false              # Enable in Phase 3
+  sentinel: false                   # Enable in Phase 3+
+  backtester: false                 # Enable in Phase 4
+  model_registry: false             # Enable in Phase 3 (scaffold ready Phase 0)
+  continuous_learning: false        # Enable in Phase 5
+  drift_detection: false            # Enable in Phase 5
+  alpaca_paper_trading: false       # Enable in Phase 3 MVP
+  modelops_dashboard: false         # Enable in Phase 5
+  config_watcher: true              # Always on — this file is being watched
+
+# ---------------------------------------------------------------------------
+# Data sources (independent of module switches above)
+# ---------------------------------------------------------------------------
+data_sources:
+  polygon_eod: false                # Enable in Phase 1 (needs API key)
+  yfinance: false                   # Enable in Phase 1 (fallback only)
+  rss_feeds: false                  # Enable in Phase 1
+  gdelt: false                      # Enable in Phase 1
+  stocktwits: false                 # Enable in Phase 1
+  reddit: false                     # Enable in Phase 1
+  google_trends: false              # Enable in Phase 1
+  fred: false                       # Enable in Phase 1
+  tradier: false                    # Enable after brokerage account opened
+  polygon_options: false            # Optional paid — disabled
+  edgar: false                      # Enable in Phase 1
+  capitol_trades: false             # Enable in Phase 1
+  quiver_quant: false               # Enable in Phase 1
+  usaspending: false                # Enable in Phase 1
+  options_features: false           # Enable when tradier or polygon_options active
+
+# ---------------------------------------------------------------------------
+# Sentinel module (Phase 3+)
+# ---------------------------------------------------------------------------
+sentinel:
+  mode: eod                         # eod (free tier) | live (requires Polygon Starter)
+  enabled: false
+
+  # Trigger thresholds (configurable in real-time)
+  triggers:
+    rapid_decline_pct: 3.0          # % drop in rapid_decline_minutes triggers evaluation
+    rapid_decline_minutes: 15
+    rapid_rise_pct: 3.0             # % rise in rapid_rise_minutes triggers watchlist flag
+    rapid_rise_minutes: 15
+    volume_spike_multiplier: 3.0    # X times 20-day average volume
+    iv_spike_pct: 20.0              # % intraday IV expansion
+    pre_market_gap_pct: 2.0         # % pre-market gap threshold
+    correlation_break_zscore: 2.5   # Z-score deviation from sector ETF rolling corr
+
+# ---------------------------------------------------------------------------
+# Position sizing and risk controls (Phase 3+)
+# ---------------------------------------------------------------------------
+risk:
+  max_position_pct: 0.05            # Max 5% of portfolio in any single ticker
+  max_sector_exposure_pct: 0.20     # Max 20% in any single sector
+  max_total_exposure_pct: 0.80      # Max 80% deployed at any time
+  min_confidence_threshold: 0.55    # Minimum meta-ensemble confidence to trade
+  high_confidence_threshold: 0.70   # Precision@0.70 gate from thesis Section 8.3
+
+# ---------------------------------------------------------------------------
+# LLM Encoder (Phase 2+)
+# ---------------------------------------------------------------------------
+llm_encoder:
+  genapi_call_throttle_ms: 200      # Minimum ms between GenAPI calls
+  max_concurrent_requests: 3        # Parallel encoding requests
+  ticker_whitelist_validation: true # Always validate tickers against canonical registry
+  schema_validation: true           # Always validate output JSON schema
+  tiered_encoding:
+    # When GenAPI budget < 50% of daily limit, route lower-priority to FinBERT
+    # Priority order: sec_filings > reuters > ap > cnbc > gdelt > stocktwits > reddit
+    high_priority_sources:
+      - sec_filings
+      - reuters
+      - ap
+    medium_priority_sources:
+      - cnbc
+      - marketwatch
+      - seekingalpha
+    low_priority_sources:
+      - gdelt
+      - stocktwits
+      - reddit
+      - google_trends
+
+# ---------------------------------------------------------------------------
+# Model Registry (Phase 3+)
+# ---------------------------------------------------------------------------
+model_registry:
+  # Maximum number of live (non-archived) versions to keep per model type.
+  # When exceeded, oldest versions are automatically moved to cold archive.
+  # Per thesis amendment: keep all metadata forever; only artifacts are archived.
+  max_live_versions: 12             # ~1 year of monthly retraining runs
+  archive_path: registry/archive   # Relative to argus/ root
+  artifacts_path: registry/artifacts
+
+  # Champion/challenger promotion gate (per thesis Section 7.3)
+  promotion:
+    evaluation_window_days: 63      # Most recent 63 trading days for comparison
+    min_sharpe_improvement: 0.0     # Challenger must exceed champion overall Sharpe
+    max_regime_degradation: 0.10    # Cannot be >0.10 Sharpe worse in any VIX regime
+
+  # Regression monitor (per thesis Section 7.4)
+  regression_monitor:
+    rolling_window_days: 20
+    std_dev_threshold: 1.0          # Alert if live Sharpe falls >1 std below expected
+    consecutive_days_threshold: 5   # Must be below threshold for 5 consecutive days
+
+# ---------------------------------------------------------------------------
+# Continuous Learning / Retraining (Phase 5+)
+# ---------------------------------------------------------------------------
+retraining:
+  scheduled_cadence: monthly        # monthly | biweekly | quarterly
+  scheduled_day: saturday           # Weekend for lower cluster queue contention
+  cluster_queue: standby            # SLURM queue name — update for Purdue
+  min_training_window_days: 252     # Minimum 252 trading days (1 year)
+
+  # Drift detection thresholds (per thesis Section 6.4)
+  drift_detection:
+    sharpe_std_dev_threshold: 1.0
+    sharpe_consecutive_days: 5
+    vix_regime_persistence_days: 3
+    psi_threshold: 0.25             # Population Stability Index — top-10 features
+    calibration_error_threshold: 0.10
+    expert_disagreement_std_dev: 2.0
+    expert_disagreement_consecutive_days: 3
+
+# ---------------------------------------------------------------------------
+# VIX Regime Boundaries (used by meta-ensemble and drift detection)
+# ---------------------------------------------------------------------------
+vix_regimes:
+  low:    { max: 15 }
+  medium: { min: 15, max: 25 }
+  high:   { min: 25, max: 35 }
+  crisis: { min: 35 }
+  # Override for testing: set to "low" | "medium" | "high" | "crisis" | null
+  override: null
+
+# ---------------------------------------------------------------------------
+# Paper trading (Phase 3+)
+# ---------------------------------------------------------------------------
+paper_trading:
+  mode: paper                       # paper | live (live is Phase 6+, never set here)
+  base_url: https://paper-api.alpaca.markets
+  initial_portfolio_value: 100000   # $100k simulated paper portfolio
+
+# ---------------------------------------------------------------------------
+# Dashboard (Phase 5+)
+# ---------------------------------------------------------------------------
+dashboard:
+  host: 127.0.0.1
+  port: 8000
+  refresh_interval_seconds: 5
