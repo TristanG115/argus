@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+import yaml
 
 from data.connectors.base import DataRecord, ConnectorError
 
@@ -186,6 +187,32 @@ class TestMarketRepository:
         """get_filings returns empty DataFrame when no filing data exists."""
         df = repo.get_filings(ticker="AAPL")
         assert df.empty
+
+    def test_get_filings_without_ticker_reads_all_partitions(self, repo):
+        """When ticker is None, filing query should scan all ticker partitions."""
+        now = datetime.now(timezone.utc)
+        records = [
+            DataRecord(
+                source="edgar",
+                record_type="form4",
+                ticker="AAPL",
+                event_time=now - timedelta(days=2),
+                available_time=now - timedelta(days=1),
+                payload={"form_type": "4", "payload_json": "{}"},
+            ),
+            DataRecord(
+                source="edgar",
+                record_type="form4",
+                ticker="MSFT",
+                event_time=now - timedelta(days=2),
+                available_time=now - timedelta(days=1),
+                payload={"form_type": "4", "payload_json": "{}"},
+            ),
+        ]
+        repo.write_records(records)
+        df = repo.get_filings()
+        assert len(df) == 2
+        assert set(df["ticker"]) == {"AAPL", "MSFT"}
 
     def test_get_social_empty(self, repo):
         """get_social returns empty DataFrame when no social data exists."""
@@ -393,3 +420,38 @@ class TestPointInTimeAuditor:
         delay = record.payload["filing_delay_days"]
         assert delay == 36
         assert record.available_time > record.event_time
+
+
+# ---------------------------------------------------------------------------
+# UsageMeter ingestion behavior tests
+# ---------------------------------------------------------------------------
+
+class TestUsageMeterIngestionBehavior:
+
+    def test_degrade_then_block_thresholds_trigger(self, tmp_path):
+        """Phase 1 criterion: DEGRADE and BLOCK occur at configured thresholds."""
+        from meter.usage_meter import Decision, UsageMeter
+
+        cfg = {
+            "sources": {
+                "test_ingest_source": {
+                    "display_name": "Test Ingest Source",
+                    "tier": "free",
+                    "limits": {"per_minute": 10},
+                    "block_threshold": 0.90,
+                    "degrade_threshold": 0.80,
+                    "fallback": "test_fallback",
+                    "enabled": True,
+                }
+            }
+        }
+        cfg_path = tmp_path / "budget.yaml"
+        cfg_path.write_text(yaml.safe_dump(cfg))
+
+        meter = UsageMeter(
+            db_path=tmp_path / "meter.sqlite",
+            budget_config_path=cfg_path,
+        )
+        decisions = [meter.request("test_ingest_source", "fetch_batch") for _ in range(12)]
+        assert any(d == Decision.DEGRADE for d in decisions), "Expected at least one DEGRADE decision"
+        assert any(d == Decision.BLOCK for d in decisions), "Expected at least one BLOCK decision"

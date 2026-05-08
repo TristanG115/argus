@@ -222,11 +222,11 @@ class EDGARConnector(BaseConnector):
             source=self.SOURCE_NAME,
             record_type=f"form{form_type.replace('-', '')}",
             ticker=ticker,
-            cik=cik,
             event_time=event_dt,
             available_time=filing_dt,  # <-- Filing date, not transaction date
             raw_id=filing.get("accessionNumber"),
             payload={
+                "cik":              cik,
                 "form_type":        form_type,
                 "accession_number": filing.get("accessionNumber"),
                 "filing_date":      filing_date_str,

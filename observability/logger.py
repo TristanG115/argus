@@ -30,6 +30,7 @@ DuckDB Query Example:
 
 import hashlib
 import json
+import logging
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -214,6 +215,11 @@ def init_logging(
     sink = DuckDBLogSink(db_path=db_path, batch_size=batch_size)
     _sink = sink
 
+    logging.basicConfig(
+        level=getattr(logging, log_level.upper(), logging.DEBUG),
+        format="%(message)s",
+    )
+
     structlog.configure(
         processors=[
             structlog.stdlib.add_logger_name,
@@ -224,9 +230,9 @@ def init_logging(
             structlog.processors.format_exc_info,
             sink,  # Terminal processor: writes to DuckDB, returns JSON string
         ],
-        wrapper_class=structlog.BoundLogger,
+        wrapper_class=structlog.stdlib.BoundLogger,
         context_class=dict,
-        logger_factory=structlog.PrintLoggerFactory(),
+        logger_factory=structlog.stdlib.LoggerFactory(),
         cache_logger_on_first_use=True,
     )
 

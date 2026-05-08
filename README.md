@@ -31,11 +31,11 @@ A locally-deployed, research-grade, modular market prediction system fusing pric
 
 ### What Argus Is
 
-A full-stack quantitative trading research system. The thesis (`Argus_Thesis_v4_Final.docx`) is the authoritative spec. Always refer to it if something is unclear. The thesis defines all architecture, data sources, model types, phase gates, and validation methodology.
+A full-stack quantitative trading research system. The thesis (`Argus_Thesis_v4_Final.md`) is the authoritative spec. Always refer to it if something is unclear. The thesis defines all architecture, data sources, model types, phase gates, and validation methodology.
 
-### Current Phase: **Phase 0 COMPLETE** → Starting Phase 1
+### Current Phase: **Phase 1 active** → **Phase 2 starter in progress**
 
-Phase 0 built the environment and cost infrastructure. No data ingestion, feature engineering, or model code exists yet. Everything below is what exists:
+Phase 0 is complete. Phase 1 data infrastructure is implemented and Phase 2 starter feature engineering has begun. Everything below is what exists:
 
 | File/Module | What It Does | Phase Built |
 |---|---|---|
@@ -46,6 +46,10 @@ Phase 0 built the environment and cost infrastructure. No data ingestion, featur
 | `registry/model_registry.py` | Model versioning, champion/challenger gate, cold archival | 0 |
 | `scripts/init_storage.py` | Creates all DuckDB schemas and Parquet directory structure | 0 |
 | `scripts/validate_phase0.py` | Runs all Phase 0 gate checks, reports PASS/FAIL/SKIP | 0 |
+| `data/connectors/*` | Data connectors for Polygon/yfinance/FRED/EDGAR/RSS + alternative sources | 1 |
+| `data/repository.py` + `data/audit.py` | Repository interface + point-in-time audit suite | 1 |
+| `scripts/validate_phase1.py` + `tests/test_phase1.py` | Phase 1 validation and tests | 1 |
+| `features/*` + `scripts/build_features.py` | Phase 2 starter technical + FinBERT-boundary feature flow | 2 |
 | `cluster/test_job.slurm` | SLURM job for Purdue cluster gate validation | 0 |
 | `tests/test_usage_meter.py` | Unit tests for all UsageMeter decision paths | 0 |
 
@@ -108,8 +112,8 @@ Phase 1 builds the data infrastructure. Priority order:
 | Phase | Name | Status | Duration |
 |---|---|---|---|
 | **0** | Environment & Cost Infrastructure | ✅ **COMPLETE** | ~1-2 weeks |
-| **1** | Data Infrastructure | 🔲 Not started | 3-5 weeks |
-| **2** | Feature Engineering | 🔲 Not started | 3-4 weeks |
+| **1** | Data Infrastructure | 🟡 In progress (major components implemented) | 3-5 weeks |
+| **2** | Feature Engineering | 🟡 Started (starter slice implemented) | 3-4 weeks |
 | **3** | Baseline Models, TFT, MVP | 🔲 Not started | 4-6 weeks |
 | **4** | Backtesting Engine | 🔲 Not started | 2-3 weeks |
 | **5** | Full Application & Continuous Operation | 🔲 Not started | 3-4 weeks |
@@ -399,32 +403,25 @@ argus/
 │   │   └── store/              # Pre-computed feature vectors: {ticker}/{date}.parquet
 │   └── impact_vectors/         # LLM-encoded vectors: {date}/{source}.parquet
 │
-├── data_connectors/            # [Phase 1] One file per data source
-│   ├── polygon.py
-│   ├── yfinance_fallback.py
-│   ├── fred.py
-│   ├── edgar.py
-│   ├── rss_feeds.py
-│   ├── gdelt.py
-│   ├── stocktwits.py
-│   ├── reddit.py
-│   ├── capitol_trades.py
-│   ├── quiver_quant.py
-│   ├── tradier.py
-│   ├── usaspending.py
-│   └── google_trends.py
+├── data/
+│   ├── __init__.py
+│   ├── audit.py                # Point-in-time audit suite
+│   ├── repository.py           # Required repository interface layer
+│   └── connectors/
+│       ├── __init__.py
+│       ├── base.py
+│       ├── polygon.py
+│       ├── yfinance_fallback.py
+│       ├── fred.py
+│       ├── edgar.py
+│       ├── rss_feeds.py
+│       └── alternative.py
 │
-├── features/                   # [Phase 2] Feature engineering pipeline
-│   ├── technical.py            # TA-Lib indicators
-│   ├── finbert_pipeline.py     # FinBERT for historical text (training only)
-│   ├── llm_encoder.py          # LLM encoder for live-only encoding
-│   ├── options_features.py     # Gated by config flag
-│   ├── macro_features.py       # FRED-based macro features
-│   ├── insider_features.py     # SEC Form 4 + congressional disclosures
-│   ├── alternative_features.py # USASpending, FDA PDUFA, Google Trends
-│   ├── sentiment_velocity.py   # Rate-of-change sentiment features
-│   ├── cross_asset.py          # Rolling correlations, correlation breaks
-│   └── feature_store.py        # Pre-computation, caching, DuckDB queries
+├── features/                   # [Phase 2 starter]
+│   ├── __init__.py
+│   ├── technical.py            # Technical indicators from OHLCV
+│   ├── finbert_pipeline.py     # Historical sentiment aggregation boundary
+│   └── feature_store.py        # Point-in-time-safe daily feature writer
 │
 ├── models/                     # [Phase 3] Model implementations
 │   ├── baselines.py            # Buy-and-hold SPY + simple momentum
@@ -460,11 +457,16 @@ argus/
 │
 ├── scripts/
 │   ├── init_storage.py         # Initialize DuckDB schemas and Parquet dirs
-│   └── validate_phase0.py      # Phase 0 gate validation runner
+│   ├── ingest_daily.py         # Phase 1 ingestion orchestrator
+│   ├── validate_phase0.py      # Phase 0 gate validation runner
+│   ├── validate_phase1.py      # Phase 1 gate validation runner
+│   ├── build_features.py       # Phase 2 starter feature builder
+│   └── validate_phase2.py      # Phase 2 starter validation runner
 │
 ├── tests/
 │   ├── test_usage_meter.py     # Phase 0 — UsageMeter unit tests
-│   └── [more tests per phase]
+│   ├── test_phase1.py          # Phase 1 data infrastructure tests
+│   └── test_phase2.py          # Phase 2 starter feature tests
 │
 ├── logs.duckdb                 # Structured log database (not committed)
 └── meter.sqlite                # UsageMeter call history (not committed)
@@ -631,4 +633,4 @@ The thesis said "model artifacts are never deleted." We amended this to: artifac
 
 ---
 
-*Argus thesis: `Argus_Thesis_v4_Final.docx` — always the authoritative spec for architecture decisions.*
+*Argus thesis: `Argus_Thesis_v4_Final.md` — always the authoritative spec for architecture decisions.*

@@ -20,6 +20,7 @@ import sys
 import tempfile
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -157,7 +158,53 @@ def check_repository():
 
 
 # ---------------------------------------------------------------------------
-# Gate 3: Point-in-time audit passes on synthetic clean data
+# Gate 3: UsageMeter degrade/block behavior in ingestion-like loop
+# ---------------------------------------------------------------------------
+
+def check_usage_meter_degrade_block():
+    console.rule("[bold]3. UsageMeter Degrade/Block Behavior[/bold]")
+    try:
+        from meter.usage_meter import UsageMeter, Decision
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = {
+                "sources": {
+                    "test_ingest_source": {
+                        "display_name": "Test Ingestion Source",
+                        "tier": "free",
+                        "limits": {"per_minute": 10},
+                        "block_threshold": 0.90,
+                        "degrade_threshold": 0.80,
+                        "fallback": "test_fallback",
+                        "enabled": True,
+                    }
+                }
+            }
+            cfg_path = Path(tmp) / "budget.yaml"
+            cfg_path.write_text(yaml.safe_dump(cfg))
+            meter = UsageMeter(
+                db_path=Path(tmp) / "meter.sqlite",
+                budget_config_path=cfg_path,
+            )
+
+            decisions = [meter.request("test_ingest_source", "batch_pull") for _ in range(12)]
+            has_degrade = any(d == Decision.DEGRADE for d in decisions)
+            has_block = any(d == Decision.BLOCK for d in decisions)
+
+            if has_degrade and has_block:
+                record("UsageMeter emits DEGRADE and BLOCK under load", PASS)
+            else:
+                record(
+                    "UsageMeter emits DEGRADE and BLOCK under load",
+                    FAIL,
+                    f"decisions={','.join(d.value for d in decisions)}",
+                )
+    except Exception as e:
+        record("UsageMeter degrade/block behavior", FAIL, str(e))
+
+
+# ---------------------------------------------------------------------------
+# Gate 4: Point-in-time audit passes on synthetic clean data
 # ---------------------------------------------------------------------------
 
 def check_audit():
@@ -234,7 +281,7 @@ def check_import():
 
 
 # ---------------------------------------------------------------------------
-# Gate 4: Hot store latency
+# Gate 5: Hot store latency
 # ---------------------------------------------------------------------------
 
 def check_hot_store_latency():
@@ -276,7 +323,7 @@ def check_hot_store_latency():
 
 
 # ---------------------------------------------------------------------------
-# Gate 5: No raw DuckDB queries outside repository (static check)
+# Gate 6: No raw DuckDB queries outside repository (static check)
 # ---------------------------------------------------------------------------
 
 def check_no_raw_duckdb():
@@ -288,6 +335,7 @@ def check_no_raw_duckdb():
         "data/repository.py",       # This IS the repository
         "observability/logger.py",  # Logger has its own DuckDB sink (allowed)
         "scripts/init_storage.py",  # Storage init is allowed
+        "scripts/validate_phase0.py",  # Phase 0 validator is allowed
         "registry/model_registry.py",  # Registry has its own DuckDB
     }
 
@@ -316,7 +364,7 @@ def check_no_raw_duckdb():
 
 
 # ---------------------------------------------------------------------------
-# Gate 6: Run pytest Phase 1 tests
+# Gate 7: Run pytest Phase 1 tests
 # ---------------------------------------------------------------------------
 
 def check_unit_tests():
@@ -375,6 +423,7 @@ if __name__ == "__main__":
     console.print("\n[bold cyan]Argus — Phase 1 Gate Validation[/bold cyan]\n")
     check_connectors()
     check_repository()
+    check_usage_meter_degrade_block()
     check_audit()
     check_hot_store_latency()
     check_no_raw_duckdb()

@@ -174,8 +174,24 @@ class StockTwitsConnector(BaseConnector):
     def __init__(self, meter, enabled: bool = True):
         super().__init__(meter, enabled)
 
-    def fetch(self, ticker: str, limit: int = 30) -> list[DataRecord]:
-        """Fetch latest StockTwits messages for a ticker."""
+    def fetch(
+        self,
+        ticker: Optional[str] = None,
+        tickers: Optional[list[str]] = None,
+        limit: int = 30,
+    ) -> list[DataRecord]:
+        """
+        Fetch latest StockTwits messages.
+
+        Accepts either:
+          - ticker="SPY" for a single symbol
+          - tickers=["SPY", "AAPL"] for a watchlist batch
+        """
+        if tickers:
+            return self.fetch_watchlist_sentiment(tickers=tickers)
+        if not ticker:
+            raise ConnectorError("StockTwits requires ticker or tickers")
+
         url = f"{self.BASE_URL}/streams/symbol/{ticker}.json"
         resp = self._request(url, call_type="symbol_stream", params={"limit": limit})
 

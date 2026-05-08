@@ -190,7 +190,8 @@ class UsageMeter:
         with self._connect() as conn:
             def _count(period_col: str, period_val: str) -> int:
                 row = conn.execute(
-                    f"SELECT COUNT(*) FROM api_calls WHERE source=? AND {period_col}=? AND decision='APPROVED'",
+                    f"SELECT COUNT(*) FROM api_calls WHERE source=? AND {period_col}=? "
+                    f"AND decision IN ('APPROVED', 'DEGRADE')",
                     (source, period_val),
                 ).fetchone()
                 return row[0] if row else 0
@@ -270,7 +271,8 @@ class UsageMeter:
                     continue
 
                 row = conn.execute(
-                    f"SELECT COUNT(*) FROM api_calls WHERE source=? AND {col}=? AND decision='APPROVED'",
+                    f"SELECT COUNT(*) FROM api_calls WHERE source=? AND {col}=? "
+                    f"AND decision IN ('APPROVED', 'DEGRADE')",
                     (source, val),
                 ).fetchone()
                 count = row[0] if row else 0
@@ -337,7 +339,8 @@ class UsageMeter:
 
                 with self._connect() as conn:
                     row = conn.execute(
-                        f"SELECT COUNT(*) FROM api_calls WHERE source=? AND {col}=? AND decision='APPROVED'",
+                        f"SELECT COUNT(*) FROM api_calls WHERE source=? AND {col}=? "
+                        f"AND decision IN ('APPROVED', 'DEGRADE')",
                         (source, periods[period_key.replace("per_", "")]),
                     ).fetchone()
                     count = row[0] if row else 0
