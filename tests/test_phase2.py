@@ -63,6 +63,70 @@ class TestFeatureStoreBuilder:
                 )
             )
         repository.write_records(records)
+        macro_records = []
+        for i in range(4):
+            event_dt = base + timedelta(days=60 + i)
+            macro_records.extend(
+                [
+                    DataRecord(
+                        source="fred",
+                        record_type="macro",
+                        ticker=None,
+                        event_time=event_dt,
+                        available_time=event_dt + timedelta(days=1),
+                        payload={"series_id": "FEDFUNDS", "value": 5.0 + i * 0.1},
+                    ),
+                    DataRecord(
+                        source="fred",
+                        record_type="macro",
+                        ticker=None,
+                        event_time=event_dt,
+                        available_time=event_dt + timedelta(days=1),
+                        payload={"series_id": "DGS10", "value": 4.3 + i * 0.05},
+                    ),
+                    DataRecord(
+                        source="fred",
+                        record_type="macro",
+                        ticker=None,
+                        event_time=event_dt,
+                        available_time=event_dt + timedelta(days=1),
+                        payload={"series_id": "DGS2", "value": 4.8 + i * 0.04},
+                    ),
+                ]
+            )
+        repository.write_records(macro_records)
+        filing_records = [
+            DataRecord(
+                source="edgar",
+                record_type="form4",
+                ticker="SPY",
+                event_time=base + timedelta(days=65),
+                available_time=base + timedelta(days=66),
+                payload={"form_type": "4", "transaction_type": "buy", "payload_json": "{}"},
+            ),
+            DataRecord(
+                source="edgar",
+                record_type="form4",
+                ticker="SPY",
+                event_time=base + timedelta(days=66),
+                available_time=base + timedelta(days=67),
+                payload={"form_type": "4", "transaction_type": "sell", "payload_json": "{}"},
+            ),
+            DataRecord(
+                source="capitol_trades",
+                record_type="form4",
+                ticker="SPY",
+                event_time=base + timedelta(days=40),
+                available_time=base + timedelta(days=75),
+                payload={
+                    "form_type": "STOCK Act",
+                    "transaction_type": "buy",
+                    "filing_delay_days": 35,
+                    "payload_json": "{}",
+                },
+            ),
+        ]
+        repository.write_records(filing_records)
 
         builder = FeatureStoreBuilder(repository=repository)
         result = builder.build_for_ticker_date("SPY", "2024-03-20", lookback_days=70)
@@ -71,3 +135,8 @@ class TestFeatureStoreBuilder:
         assert stored is not None
         assert "finbert_sentiment_mean" in stored.columns
         assert "volatility_20d" in stored.columns
+        assert "macro_fedfunds" in stored.columns
+        assert "macro_yield_curve_spread" in stored.columns
+        assert "insider_total_filings" in stored.columns
+        assert "insider_net_buy_ratio" in stored.columns
+        assert "congressional_avg_delay_days" in stored.columns

@@ -49,7 +49,7 @@ Phase 0 is complete. Phase 1 data infrastructure is implemented and Phase 2 star
 | `data/connectors/*` | Data connectors for Polygon/yfinance/FRED/EDGAR/RSS + alternative sources | 1 |
 | `data/repository.py` + `data/audit.py` | Repository interface + point-in-time audit suite | 1 |
 | `scripts/validate_phase1.py` + `tests/test_phase1.py` | Phase 1 validation and tests | 1 |
-| `features/*` + `scripts/build_features.py` | Phase 2 starter technical + FinBERT-boundary feature flow | 2 |
+| `features/*` + `scripts/build_features.py` | Phase 2 starter technical + macro + insider/congressional + FinBERT-boundary feature flow | 2 |
 | `cluster/test_job.slurm` | SLURM job for Purdue cluster gate validation | 0 |
 | `tests/test_usage_meter.py` | Unit tests for all UsageMeter decision paths | 0 |
 
@@ -421,6 +421,8 @@ argus/
 │   ├── __init__.py
 │   ├── technical.py            # Technical indicators from OHLCV
 │   ├── finbert_pipeline.py     # Historical sentiment aggregation boundary
+│   ├── macro_features.py       # Latest available macro series feature aggregation
+│   ├── insider_features.py     # Insider and congressional filing-derived features
 │   └── feature_store.py        # Point-in-time-safe daily feature writer
 │
 ├── models/                     # [Phase 3] Model implementations
